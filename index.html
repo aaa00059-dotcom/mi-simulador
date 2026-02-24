@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador Recta de Euler - Tema 39</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root { --navy: #002D62; --gold: #B8860B; --cream: #FCF9F2; }
+        body { font-family: 'Inter', sans-serif; background: #0F172A; margin: 0; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        
+        /* Contenedor de la Diapositiva */
+        .slide-euler {
+            width: 1280px; height: 720px;
+            background: var(--cream);
+            position: relative;
+            display: flex; flex-direction: column;
+            padding: 40px 60px;
+            box-sizing: border-box;
+            border-radius: 8px;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.5);
+        }
+
+        .accent-sidebar { position: absolute; left: 0; top: 0; width: 12px; height: 100%; background: var(--gold); }
+        h2 { font-family: 'Playfair Display', serif; color: var(--navy); font-size: 3.5rem; margin: 0 0 20px 0; }
+        .label-tag { color: var(--gold); font-weight: 800; text-transform: uppercase; letter-spacing: 2px; font-size: 0.9rem; margin-bottom: 5px; }
+
+        /* Estilos del Simulador */
+        .simulator-container { display: grid; grid-template-columns: 1fr 350px; gap: 30px; flex-grow: 1; min-height: 0; }
+        canvas { background: white; border: 2px solid #E2E8F0; border-radius: 12px; cursor: crosshair; width: 100%; height: 100%; box-shadow: inset 0 2px 10px rgba(0,0,0,0.05); }
+        
+        /* Panel Lateral de Datos */
+        .data-panel { background: var(--navy); color: white; border-radius: 20px; padding: 30px; display: flex; flex-direction: column; justify-content: center; shadow: 0 10px 20px rgba(0,0,0,0.2); }
+        .data-panel h3 { color: var(--gold); font-family: 'Playfair Display', serif; font-size: 1.8rem; margin-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px; }
+        
+        .point-item { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 1.1rem; }
+        .dot-indicator { width: 14px; height: 14px; border-radius: 50%; border: 2px solid white; }
+        
+        .proof-box { margin-top: 25px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.1); }
+        .formula { font-family: 'serif'; font-size: 1.8rem; text-align: center; color: var(--gold); font-weight: bold; margin-top: 10px; }
+        
+        .instruction { position: absolute; bottom: 20px; right: 400px; font-size: 0.9rem; color: var(--navy); opacity: 0.6; font-style: italic; }
+    </style>
+</head>
+<body>
+
+    <div class="slide-euler">
+        <div class="accent-sidebar"></div>
+        
+        <p class="label-tag">Configuración Global del Triángulo</p>
+        <h2>La Recta de Euler</h2>
+
+        <div class="simulator-container">
+            <!-- Área del Lienzo -->
+            <div class="relative">
+                <canvas id="eulerCanvas"></canvas>
+                <div class="instruction">
+                    <i class="fa-solid fa-hand-pointer mr-2"></i> Arrastra los vértices A, B o C para observar la invariante colineal
+                </div>
+            </div>
+
+            <!-- Panel Informativo -->
+            <div class="data-panel">
+                <h3>Alineación Inmutable</h3>
+                
+                <div class="point-item">
+                    <div class="dot-indicator" style="background: #DC2626;"></div>
+                    <span><strong>H</strong>: Ortocentro</span>
+                </div>
+                <div class="point-item">
+                    <div class="dot-indicator" style="background: #2563EB;"></div>
+                    <span><strong>G</strong>: Baricentro</span>
+                </div>
+                <div class="point-item">
+                    <div class="dot-indicator" style="background: #16A34A;"></div>
+                    <span><strong>O</strong>: Circuncentro</span>
+                </div>
+
+                <div class="proof-box">
+                    <p class="text-xs uppercase tracking-widest opacity-60 mb-2">Demostración (Homotecia)</p>
+                    <p class="text-sm italic leading-snug">
+                        Centro en <strong>G</strong> y razón <strong>k = -1/2</strong>. Transforma el triángulo en su mediano, enviando <strong>H</strong> a <strong>O</strong>.
+                    </p>
+                    <div class="formula">GH = 2 · GO</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('eulerCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let points, drag = null;
+
+        function init() {
+            // Ajustar tamaño del canvas al contenedor
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+
+            // Puntos iniciales (Escaleno estándar)
+            points = [
+                { x: canvas.width * 0.5, y: 100, label: 'A' },
+                { x: canvas.width * 0.2, y: canvas.height - 100, label: 'B' },
+                { x: canvas.width * 0.8, y: canvas.height - 150, label: 'C' }
+            ];
+            render();
+        }
+
+        function getCenters(pts) {
+            const [A, B, C] = pts;
+
+            // 1. Baricentro G (Promedio de coordenadas)
+            const G = { x: (A.x + B.x + C.x) / 3, y: (A.y + B.y + C.y) / 3 };
+
+            // 2. Circuncentro O (Intersección de mediatrices)
+            const D = 2 * (A.x * (B.y - C.y) + B.x * (C.y - A.y) + C.x * (A.y - B.y));
+            const Ox = ((A.x**2 + A.y**2) * (B.y - C.y) + (B.x**2 + B.y**2) * (C.y - A.y) + (C.x**2 + C.y**2) * (A.y - B.y)) / D;
+            const Oy = ((A.x**2 + A.y**2) * (C.x - B.x) + (B.x**2 + B.y**2) * (A.x - C.x) + (C.x**2 + C.y**2) * (B.x - A.x)) / D;
+            const O = { x: Ox, y: Oy };
+
+            // 3. Ortocentro H (Relación vectorial de Euler: H = 3G - 2O)
+            const H = { x: 3 * G.x - 2 * O.x, y: 3 * G.y - 2 * O.y };
+
+            return { H, G, O };
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const centers = getCenters(points);
+
+            // Dibujar Triángulo
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(points[0].x, points[0].y);
+            ctx.lineTo(points[1].x, points[1].y);
+            ctx.lineTo(points[2].x, points[2].y);
+            ctx.closePath();
+            ctx.stroke();
+
+            // Dibujar Recta de Euler (Línea infinita aproximada)
+            const dx = centers.H.x - centers.O.x;
+            const dy = centers.H.y - centers.O.y;
+            ctx.strokeStyle = '#D97706';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([15, 8]);
+            ctx.beginPath();
+            ctx.moveTo(centers.H.x + dx * 10, centers.H.y + dy * 10);
+            ctx.lineTo(centers.O.x - dx * 10, centers.O.y - dy * 10);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Dibujar Puntos Notables
+            const drawPoint = (p, color, label, isNotable = true) => {
+                ctx.fillStyle = color;
+                ctx.shadowColor = 'rgba(0,0,0,0.2)';
+                ctx.shadowBlur = 4;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, isNotable ? 10 : 8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                
+                ctx.fillStyle = '#1e293b';
+                ctx.font = `bold ${isNotable ? '18px' : '14px'} Inter`;
+                ctx.fillText(label, p.x + 15, p.y - 10);
+            };
+
+            drawPoint(centers.H, '#DC2626', 'H'); // Rojo
+            drawPoint(centers.G, '#2563EB', 'G'); // Azul
+            drawPoint(centers.O, '#16A34A', 'O'); // Verde
+            
+            // Dibujar Vértices
+            points.forEach(p => drawPoint(p, '#1E293B', p.label, false));
+        }
+
+        // Interacción Mouse
+        canvas.onmousedown = e => {
+            const rect = canvas.getBoundingClientRect();
+            const mouse = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+            points.forEach(p => {
+                if (Math.hypot(p.x - mouse.x, p.y - mouse.y) < 30) drag = p;
+            });
+        };
+
+        window.onmousemove = e => {
+            if (drag) {
+                const rect = canvas.getBoundingClientRect();
+                drag.x = e.clientX - rect.left;
+                drag.y = e.clientY - rect.top;
+                render();
+            }
+        };
+
+        window.onmouseup = () => drag = null;
+
+        // Soporte Táctil
+        canvas.ontouchstart = e => {
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            const pos = { x: touch.clientX - rect.left, y: touch.clientY - rect.top };
+            points.forEach(p => {
+                if (Math.hypot(p.x - pos.x, p.y - pos.y) < 40) drag = p;
+            });
+            e.preventDefault();
+        };
+
+        window.ontouchmove = e => {
+            if (drag) {
+                const rect = canvas.getBoundingClientRect();
+                const touch = e.touches[0];
+                drag.x = touch.clientX - rect.left;
+                drag.y = touch.clientY - rect.top;
+                render();
+            }
+            e.preventDefault();
+        };
+
+        window.onload = init;
+    </script>
+</body>
+</html>
